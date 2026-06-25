@@ -1,65 +1,126 @@
-import Image from "next/image";
+"use client";
+
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Timeline } from "@/components/timeline/Timeline";
+import { TaskDialog } from "@/components/forms/TaskDialog";
+import { PresetsDialog } from "@/components/forms/PresetsDialog";
+import { useAppState } from "@/hooks/useAppState";
+import { buildLayout } from "@/lib/layout";
+import { formatDuration } from "@/lib/time";
+import type { Task } from "@/lib/types";
+
+const MIN_PX = 32;
+const MAX_PX = 600;
+const ZOOM_FACTOR = 1.4;
 
 export default function Home() {
+  const {
+    state,
+    hydrated,
+    addTask,
+    updateTask,
+    deleteTask,
+    addPreset,
+    updatePreset,
+    deletePreset,
+  } = useAppState();
+
+  const [pxPerHour, setPxPerHour] = useState(64);
+  const [taskDialogOpen, setTaskDialogOpen] = useState(false);
+  const [presetsDialogOpen, setPresetsDialogOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+  const totalOverlap = useMemo(() => {
+    const { overlaps } = buildLayout(state.tasks);
+    return overlaps.reduce((sum, o) => sum + o.durationMin, 0);
+  }, [state.tasks]);
+
+  const openAdd = () => {
+    setEditingTask(null);
+    setTaskDialogOpen(true);
+  };
+
+  const openEdit = (task: Task) => {
+    setEditingTask(task);
+    setTaskDialogOpen(true);
+  };
+
+  const handleSubmit = (data: Omit<Task, "id">) => {
+    if (editingTask) updateTask(editingTask.id, data);
+    else addTask(data);
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-4 p-3 sm:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold sm:text-2xl">متابعة المهام</h1>
+          <p className="text-sm text-muted-foreground">
+            {state.tasks.length} مهمة
+            {totalOverlap > 0 && (
+              <span className="text-red-600">
+                {" "}· تقاطع إجمالي {formatDuration(totalOverlap)}
+              </span>
+            )}
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-md border border-border p-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              onClick={() => setPxPerHour((v) => Math.max(MIN_PX, Math.round(v / ZOOM_FACTOR)))}
+              aria-label="تصغير"
+            >
+              −
+            </Button>
+            <span className="px-1 text-xs text-muted-foreground">تكبير</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              onClick={() => setPxPerHour((v) => Math.min(MAX_PX, Math.round(v * ZOOM_FACTOR)))}
+              aria-label="تكبير"
+            >
+              +
+            </Button>
+          </div>
+          <Button variant="outline" onClick={() => setPresetsDialogOpen(true)}>
+            Presets
+          </Button>
+          <Button onClick={openAdd}>+ تاسك</Button>
         </div>
-      </main>
-    </div>
+      </header>
+
+      {hydrated ? (
+        <Timeline
+          tasks={state.tasks}
+          pxPerHour={pxPerHour}
+          onTaskClick={openEdit}
+        />
+      ) : (
+        <div className="h-40 animate-pulse rounded-lg border border-border bg-muted/30" />
+      )}
+
+      <TaskDialog
+        open={taskDialogOpen}
+        onOpenChange={setTaskDialogOpen}
+        presets={state.presets}
+        task={editingTask}
+        onSubmit={handleSubmit}
+        onDelete={deleteTask}
+      />
+
+      <PresetsDialog
+        open={presetsDialogOpen}
+        onOpenChange={setPresetsDialogOpen}
+        presets={state.presets}
+        onAdd={addPreset}
+        onUpdate={updatePreset}
+        onDelete={deletePreset}
+      />
+    </main>
   );
 }
